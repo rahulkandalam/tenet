@@ -23,7 +23,7 @@ const CASES = [
 const run = async ([name, rb, msg, want]) => {
   const user = `<RULEBOOK>\nRULEBOOK (structured):\n${JSON.stringify(rb, null, 2)}\n\n</RULEBOOK>\n\n<CONVERSATION_HISTORY>\n\n</CONVERSATION_HISTORY>\n\n<LATEST_INPUT>\n${msg}\n</LATEST_INPUT>`;
   const r = await fetch("https://api.openai.com/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: "gpt-5", messages: [{ role: "system", content: SYSTEM }, { role: "user", content: user }], response_format: { type: "json_object" }, max_completion_tokens: 4000, reasoning_effort: "low" }) });
+    body: JSON.stringify({ model: process.env.OPENAI_MODEL || "gpt-6.2-sol", messages: [{ role: "system", content: SYSTEM }, { role: "user", content: user }], response_format: { type: "json_object" }, max_completion_tokens: 4000, reasoning_effort: "low" }) });
   const o = JSON.parse((await r.json()).choices[0].message.content);
   return `${want.includes(o.verdict_word) ? "PASS" : "FAIL"}  ${name.padEnd(62)} got ${o.verdict_word}${want.includes(o.verdict_word) ? "" : " — " + o.summary}`;
 };

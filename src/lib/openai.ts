@@ -12,7 +12,11 @@ function isTimeout(e: unknown) {
   return name === "TimeoutError" || name === "AbortError" || /timeout|timed out|aborted/i.test(msg);
 }
 
-/** Chat Completions in JSON mode. Mirrors the v1 call (gpt-5, low effort, 59 s budget). */
+/** Default model. gpt-5 was shut down by OpenAI on 11 Dec 2026; gpt-6.2-sol is its listed replacement.
+ *  Override with OPENAI_MODEL (Vercel env) to switch models without a code change. */
+export const DEFAULT_MODEL = process.env.OPENAI_MODEL || "gpt-6.2-sol";
+
+/** Chat Completions in JSON mode. Mirrors the v1 call (low effort, 59 s budget). */
 export async function chatJSON<T>(opts: {
   system: string;
   user: string;
@@ -24,7 +28,7 @@ export async function chatJSON<T>(opts: {
 }): Promise<ChatJSONResult<T>> {
   const key = process.env.OPENAI_API_KEY;
   if (!key) return { ok: false, error: "config", message: "OPENAI_API_KEY is not configured." };
-  const model = opts.model ?? "gpt-5";
+  const model = opts.model ?? DEFAULT_MODEL;
   const content = opts.images?.length
     ? [{ type: "text", text: opts.user }, ...opts.images.map((url) => ({ type: "image_url", image_url: { url } }))]
     : opts.user;
