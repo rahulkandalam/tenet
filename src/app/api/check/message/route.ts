@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { chatJSON } from "@/lib/openai";
 import { consumeQuota } from "@/lib/usage";
+import { recordAiCall } from "@/lib/costs";
 import { SYSTEM_PROMPT } from "@/lib/tenet/prompt";
 import { toPromptRulebook, type SavedRule } from "@/lib/tenet/rulebook";
 import { EvalResponse } from "@/lib/tenet/eval";
@@ -87,6 +88,7 @@ export async function POST(request: Request) {
   }
 
   const res = await chatJSON<unknown>({ system: SYSTEM_PROMPT, user: userText, images, timeoutMs: 110_000 });
+  await recordAiCall({ userId: user.id, kind: "evaluate", checkId, ok: res.ok, meta: res });
   if (!res.ok) return NextResponse.json({ error: res.message, checkId }, { status: 502 });
 
   const ev = EvalResponse.safeParse(res.data);
@@ -99,6 +101,7 @@ export async function POST(request: Request) {
   const reply = isPrompt ? r.follow_up_question || r.summary : r.summary;
 
   await supabase.from("check_messages").insert({ check_id: checkId, role: "assistant", content: reply });
+  const now = new Date().toISOString();
   await supabase
     .from("checks")
     .update({
@@ -110,9 +113,11 @@ export async function POST(request: Request) {
       result: r,
       model: res.model,
       latency_ms: res.latencyMs,
-      updated_at: new Date().toISOString(),
+      updated_at: now,
     })
     .eq("id", checkId);
+  // First verdict only: re-runs after a verdict must not move time-to-verdict.
+  if (!isPrompt) await supabase.from("checks").update({ completed_at: now }).eq("id", checkId).is("completed_at", null);
 
   if (!isPrompt) {
     await supabase.from("rule_results").delete().eq("check_id", checkId);

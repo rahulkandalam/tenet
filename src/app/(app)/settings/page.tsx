@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveRulebook, getTimezone, getUsage } from "@/lib/tenet/queries";
+import { isAdmin, loadAnalytics } from "@/lib/tenet/analytics";
 import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
 
@@ -33,6 +34,11 @@ export default async function SettingsPage() {
   const [{ data }, usage, tz, active] = await Promise.all([supabase.auth.getUser(), getUsage(supabase), getTimezone(supabase), getActiveRulebook(supabase)]);
   const user = data.user;
   const providers = (user?.app_metadata?.providers as string[] | undefined) ?? [];
+  // Cohort cost, for the owner only. A failure here must not break Settings.
+  const cost = (await isAdmin(supabase))
+    ? await loadAnalytics({ since: null, includeAdmins: false, reportTz: "Asia/Kolkata" }).then((a) => a.cost).catch(() => null)
+    : undefined;
+  const usd = (n: number | null) => (n === null ? "—" : `$${n.toFixed(2)}`);
   const pct = Math.min(100, Math.round((usage.used / Math.max(usage.limit, 1)) * 100));
 
   return (
@@ -60,6 +66,21 @@ export default async function SettingsPage() {
             {active ? <><span className="num">v{active.version}</span> · {active.rules.length} rules</> : "None yet"}
           </Row>
         </Card>
+        {cost !== undefined && (
+          <Card title="Analytics" sub="Visible to you only. Excludes your own usage.">
+            {cost ? (
+              <>
+                <Row k="Cost per trader-day" action={<Button asChild size="sm" variant="secondary"><Link href="/admin">Open analytics</Link></Button>}>
+                  <span className="num">{usd(cost.perTraderDayUsd)}</span> <span className="text-ink-muted">· target under $0.30</span>
+                </Row>
+                <Row k="Spend today"><span className="num">{usd(cost.spendTodayUsd)}</span>{cost.alertUsd !== null && <span className="text-ink-muted"> of {usd(cost.alertUsd)} ceiling</span>}</Row>
+                <Row k="Spend to date"><span className="num">{usd(cost.spendUsd)}</span> <span className="text-ink-muted">over {cost.activeTraderDays} trader-days</span></Row>
+              </>
+            ) : (
+              <Row k="Status" action={<Button asChild size="sm" variant="secondary"><Link href="/admin">Open analytics</Link></Button>}>Could not load the numbers.</Row>
+            )}
+          </Card>
+        )}
         <Card title="Your data">
           <Row k="Export" action={<Button asChild size="sm" variant="secondary"><a href="/api/export" download>Download CSV</a></Button>}>All checks, verdicts and decisions</Row>
         </Card>

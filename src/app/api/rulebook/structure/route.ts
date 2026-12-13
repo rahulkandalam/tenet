@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { chatJSON } from "@/lib/openai";
 import { consumeQuota } from "@/lib/usage";
+import { recordAiCall } from "@/lib/costs";
 import { STRUCTURE_PROMPT } from "@/lib/tenet/structure-prompt";
 
 export const runtime = "nodejs";
@@ -39,6 +40,7 @@ export async function POST(request: Request) {
     user: `<RULEBOOK_TEXT>\n${text.slice(0, 60_000)}\n</RULEBOOK_TEXT>`,
     maxTokens: 8000,
   });
+  await recordAiCall({ userId: auth.user.id, kind: "structure", ok: res.ok, meta: res });
   if (!res.ok) return NextResponse.json({ error: res.message }, { status: 502 });
 
   const parsed = Output.safeParse(res.data);
