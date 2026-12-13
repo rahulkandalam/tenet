@@ -87,7 +87,8 @@ export async function loadAnalytics(opts: Omit<Options, "now" | "dailySpendAlert
     })),
   };
 
-  const alert = Number(process.env.DAILY_SPEND_ALERT_USD);
+  // Daily spend ceiling for the cohort: $10, set 13 Dec 2026. DAILY_SPEND_ALERT_USD overrides it without a code change.
+  const alert = Number(process.env.DAILY_SPEND_ALERT_USD ?? 10);
   return computeAnalytics(data, { ...opts, now: new Date(), dailySpendAlertUsd: Number.isFinite(alert) && alert > 0 ? alert : null });
 }
 
